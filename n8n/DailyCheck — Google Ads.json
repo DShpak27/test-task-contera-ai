@@ -1,0 +1,283 @@
+{
+  "name": "DailyCheck — Google Ads",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "8655fbc1-a72c-4cfe-9a3a-99f6641731e7",
+      "name": "Manual Run",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        240,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH bounds AS (SELECT MAX(stat_date) AS as_of FROM daily_stats)\nSELECT\n  c.id::text AS campaign_id,\n  c.account_id::text AS account_id,\n  c.name AS campaign_name,\n  COALESCE(SUM(s.cost)        FILTER (WHERE s.stat_date BETWEEN b.as_of - 6  AND b.as_of    ), 0)::float AS cost_last,\n  COALESCE(SUM(s.cost)        FILTER (WHERE s.stat_date BETWEEN b.as_of - 13 AND b.as_of - 7), 0)::float AS cost_prev,\n  COALESCE(SUM(s.impressions) FILTER (WHERE s.stat_date BETWEEN b.as_of - 6  AND b.as_of    ), 0)::int   AS impressions_last,\n  COALESCE(SUM(s.impressions) FILTER (WHERE s.stat_date BETWEEN b.as_of - 13 AND b.as_of - 7), 0)::int   AS impressions_prev,\n  COALESCE(SUM(s.clicks)      FILTER (WHERE s.stat_date BETWEEN b.as_of - 6  AND b.as_of    ), 0)::int   AS clicks_last,\n  COALESCE(SUM(s.clicks)      FILTER (WHERE s.stat_date BETWEEN b.as_of - 13 AND b.as_of - 7), 0)::int   AS clicks_prev,\n  COALESCE(SUM(s.conversions) FILTER (WHERE s.stat_date BETWEEN b.as_of - 6  AND b.as_of    ), 0)::int   AS conversions_last,\n  COALESCE(SUM(s.conversions) FILTER (WHERE s.stat_date BETWEEN b.as_of - 13 AND b.as_of - 7), 0)::int   AS conversions_prev,\n  COUNT(*)                    FILTER (WHERE s.stat_date BETWEEN b.as_of - 13 AND b.as_of - 7)            AS prev_rows\nFROM campaigns c\nCROSS JOIN bounds b\nLEFT JOIN daily_stats s\n  ON s.object_type = 'campaign' AND s.object_id = c.id\nGROUP BY c.id, c.account_id, c.name, b.as_of",
+        "options": {
+          "largeNumbersOutput": "numbers"
+        }
+      },
+      "id": "1069b049-f4bf-4935-a9ec-16f045cfb1a1",
+      "name": "Fetch Campaign Aggregates",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        544,
+        304
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "credentials": {
+        "postgres": {
+          "id": "XSEtRSjvHnWUBJIK",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 8
+            }
+          ]
+        }
+      },
+      "id": "a2e9bf8d-8be2-4a2a-b9e8-85ec68c92a2a",
+      "name": "Daily Schedule",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        240,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "dailycheck-run",
+        "options": {}
+      },
+      "id": "ac364c88-a22f-48af-8991-9fbb3fc5ccd0",
+      "name": "Run via Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        240,
+        608
+      ],
+      "webhookId": "3bb932a4-aa27-4982-ae46-92e44226e20e"
+    },
+    {
+      "parameters": {
+        "jsCode": "const safeDiv = (a, b) => (b > 0 ? a / b : null);\nconst escapeSql = (s) => String(s).replace(/'/g, \"''\");\nconst out = [];\n\nfor (const item of $input.all()) {\n  const r = item.json;\n  if (Number(r.prev_rows) === 0) continue;\n\n  const cost_last = Number(r.cost_last) || 0;\n  const cost_prev = Number(r.cost_prev) || 0;\n  const imp_last  = Number(r.impressions_last) || 0;\n  const imp_prev  = Number(r.impressions_prev) || 0;\n  const clk_last  = Number(r.clicks_last) || 0;\n  const clk_prev  = Number(r.clicks_prev) || 0;\n  const conv_last = Number(r.conversions_last) || 0;\n  const conv_prev = Number(r.conversions_prev) || 0;\n\n  const ctx = {\n    account_id: r.account_id,\n    campaign_id: r.campaign_id,\n    campaign_name: r.campaign_name,\n    campaign_name_sql: escapeSql(r.campaign_name)\n  };\n\n  const checks = [];\n  const ctr_last = safeDiv(clk_last, imp_last);\n  const ctr_prev = safeDiv(clk_prev, imp_prev);\n  if (ctr_last !== null && ctr_prev !== null && ctr_last < ctr_prev) {\n    checks.push({ trigger: 'ctr_decreased', last_7_value: ctr_last, prev_7_value: ctr_prev });\n  }\n  if (imp_last < imp_prev) {\n    checks.push({ trigger: 'impressions_decreased', last_7_value: imp_last, prev_7_value: imp_prev });\n  }\n  const cpc_last = safeDiv(cost_last, clk_last);\n  const cpc_prev = safeDiv(cost_prev, clk_prev);\n  if (cpc_last !== null && cpc_prev !== null && cpc_last > cpc_prev) {\n    checks.push({ trigger: 'avg_cpc_increased', last_7_value: cpc_last, prev_7_value: cpc_prev });\n  }\n  if (conv_last < conv_prev) {\n    checks.push({ trigger: 'conversions_decreased', last_7_value: conv_last, prev_7_value: conv_prev });\n  }\n  const cpconv_last = safeDiv(cost_last, conv_last);\n  const cpconv_prev = safeDiv(cost_prev, conv_prev);\n  if (cpconv_last !== null && cpconv_prev !== null && cpconv_last > cpconv_prev) {\n    checks.push({ trigger: 'cost_per_conv_increased', last_7_value: cpconv_last, prev_7_value: cpconv_prev });\n  }\n\n  for (const c of checks) out.push({ json: Object.assign({}, ctx, c) });\n}\n\nreturn out;"
+      },
+      "id": "f107a138-ba06-4676-bcf4-ad8bffc22470",
+      "name": "Detect Issues",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        784,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO campaign_issues (account_id, campaign_id, campaign_name, trigger, last_7_value, prev_7_value, detected_at, detected_date) VALUES ({{ $json.account_id }}, {{ $json.campaign_id }}, '{{ $json.campaign_name_sql }}', '{{ $json.trigger }}', {{ $json.last_7_value }}, {{ $json.prev_7_value }}, now(), CURRENT_DATE) ON CONFLICT (account_id, campaign_id, trigger, detected_date) DO UPDATE SET last_7_value = EXCLUDED.last_7_value, prev_7_value = EXCLUDED.prev_7_value, detected_at = now()",
+        "options": {}
+      },
+      "id": "fac830e9-eabe-4a33-8956-513fb09d5fea",
+      "name": "Upsert Issue",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1024,
+        304
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "XSEtRSjvHnWUBJIK",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH bounds AS (SELECT MAX(stat_date) AS as_of FROM daily_stats)\nSELECT\n  a.id::text AS account_id,\n  a.name AS account_name,\n  COALESCE(SUM(s.conversions), 0)::int AS conversions_last_7\nFROM accounts a\nCROSS JOIN bounds b\nLEFT JOIN daily_stats s\n  ON s.object_type = 'account'\n AND s.object_id = a.id\n AND s.stat_date BETWEEN b.as_of - 6 AND b.as_of\nGROUP BY a.id, a.name",
+        "options": {}
+      },
+      "id": "fed9057f-d45c-4b0e-8366-2a0d6e9dc6b5",
+      "name": "Fetch Account Aggregates",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        544,
+        608
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "credentials": {
+        "postgres": {
+          "id": "XSEtRSjvHnWUBJIK",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO account_checks (account_id, status, conversions_last_7, checked_at) VALUES ({{ $json.account_id }}, CASE WHEN {{ $json.conversions_last_7 }} >= 1 THEN 'passed' ELSE 'failed' END, {{ $json.conversions_last_7 }}, now()) RETURNING account_id",
+        "options": {}
+      },
+      "id": "41c5c64c-4120-49f1-8d6d-b4f76985de1a",
+      "name": "Insert Account Check",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        784,
+        608
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "XSEtRSjvHnWUBJIK",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO account_logs (account_id, type, checked_at) VALUES ({{ $json.account_id }}, 'check_completed', now())",
+        "options": {}
+      },
+      "id": "86dfada3-81dc-45ee-a45e-1ce4d4d3ca7f",
+      "name": "Insert Account Log",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1024,
+        608
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "XSEtRSjvHnWUBJIK",
+          "name": "Postgres account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Manual Run": {
+      "main": [
+        [
+          {
+            "node": "Fetch Campaign Aggregates",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Fetch Account Aggregates",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Campaign Aggregates": {
+      "main": [
+        [
+          {
+            "node": "Detect Issues",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Daily Schedule": {
+      "main": [
+        [
+          {
+            "node": "Fetch Campaign Aggregates",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Fetch Account Aggregates",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run via Webhook": {
+      "main": [
+        [
+          {
+            "node": "Fetch Campaign Aggregates",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Fetch Account Aggregates",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Detect Issues": {
+      "main": [
+        [
+          {
+            "node": "Upsert Issue",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Account Aggregates": {
+      "main": [
+        [
+          {
+            "node": "Insert Account Check",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert Account Check": {
+      "main": [
+        [
+          {
+            "node": "Insert Account Log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true
+  },
+  "versionId": "258a8972-2a73-4067-b299-a7d3085c4616",
+  "meta": {
+    "aiBuilderAssisted": true,
+    "instanceId": "2590cae8b2447bcbbcb5f6ba94bb6ac16ab599c9e703e5b20e0191fbd8de7b2b"
+  },
+  "id": "VbP3VBni1Crs7Kpf",
+  "tags": []
+}
