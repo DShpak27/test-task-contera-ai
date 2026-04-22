@@ -1,8 +1,3 @@
--- Імпорт CSV у нормалізовані таблиці.
--- Запуск (з кореня проєкту):
---   psql "$DATABASE_URL" -f db/seed.sql
--- Шлях до CSV відносний до cwd, тому запускайте з кореня проєкту.
-
 BEGIN;
 
 DROP TABLE IF EXISTS _staging_csv;
