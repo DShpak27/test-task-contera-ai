@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { listIssues } from "@/lib/queries";
+import { LocalDateTime } from "@/components/LocalDateTime";
 
 export const dynamic = "force-dynamic";
 
