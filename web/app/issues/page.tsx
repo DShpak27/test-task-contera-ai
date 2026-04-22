@@ -49,29 +49,29 @@ export default async function IssuesPage() {
                             <tr key={i.id}>
                                 <td className="px-4 py-3">
                                     <Link
-                                        href={`/accounts/${i.account_id}`}
+                                        href={`/accounts/${i.accountId}`}
                                         className="text-neutral-900 underline-offset-2 hover:underline"
                                     >
-                                        {i.account_name}
+                                        {i.accountName}
                                     </Link>
                                 </td>
-                                <td className="px-4 py-3 text-neutral-700">{i.campaign_name}</td>
+                                <td className="px-4 py-3 text-neutral-700">{i.campaignName}</td>
                                 <td className="px-4 py-3">
                                     <span className="rounded bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800">
                                         {TRIGGER_LABEL[i.trigger] ?? i.trigger}
                                     </span>
                                 </td>
                                 <td className="px-4 py-3 text-right tabular-nums">
-                                    {fmt(i.last_7_value)}
+                                    {fmt(i.last7Value)}
                                 </td>
                                 <td className="px-4 py-3 text-right tabular-nums">
-                                    {fmt(i.prev_7_value)}
+                                    {fmt(i.prev7Value)}
                                 </td>
                                 <td className="px-4 py-3 text-neutral-500">
                                     {new Intl.DateTimeFormat("en-GB", {
                                         dateStyle: "medium",
                                         timeStyle: "short",
-                                    }).format(i.detected_at)}
+                                    }).format(i.detectedAt)}
                                 </td>
                             </tr>
                         ))}

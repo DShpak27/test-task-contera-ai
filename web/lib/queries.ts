@@ -9,10 +9,10 @@ export type DashboardStats = {
 };
 
 async function latestChecksByAccount() {
-    return prisma.account_checks.findMany({
-        orderBy: { checked_at: "desc" },
-        distinct: ["account_id"],
-        select: { account_id: true, status: true, checked_at: true },
+    return prisma.accountCheck.findMany({
+        orderBy: { checkedAt: "desc" },
+        distinct: ["accountId"],
+        select: { accountId: true, status: true, checkedAt: true },
     });
 }
 
@@ -35,13 +35,13 @@ async function latestCheckStatusCounts() {
 
 export async function getDashboardStats(): Promise<DashboardStats> {
     const [totalAccounts, statusCounts, issues, lastLog] = await Promise.all([
-        prisma.accounts.count(),
+        prisma.account.count(),
         latestCheckStatusCounts(),
-        prisma.campaign_issues.count(),
-        prisma.account_logs.findFirst({
+        prisma.campaignIssue.count(),
+        prisma.accountLog.findFirst({
             where: { type: "check_completed" },
-            orderBy: { checked_at: "desc" },
-            select: { checked_at: true },
+            orderBy: { checkedAt: "desc" },
+            select: { checkedAt: true },
         }),
     ]);
 
@@ -53,32 +53,32 @@ export async function getDashboardStats(): Promise<DashboardStats> {
         passed,
         failed,
         issues,
-        lastCheckedAt: lastLog?.checked_at ?? null,
+        lastCheckedAt: lastLog?.checkedAt ?? null,
     };
 }
 
 export type IssueRow = {
     id: string;
-    account_id: string;
-    account_name: string;
-    campaign_id: string;
-    campaign_name: string;
+    accountId: string;
+    accountName: string;
+    campaignId: string;
+    campaignName: string;
     trigger: string;
-    last_7_value: number;
-    prev_7_value: number;
-    detected_at: Date;
+    last7Value: number;
+    prev7Value: number;
+    detectedAt: Date;
 };
 
 export async function listIssues(accountId?: bigint): Promise<IssueRow[]> {
-    const issues = await prisma.campaign_issues.findMany({
-        where: accountId ? { account_id: accountId } : undefined,
-        orderBy: { detected_at: "desc" },
+    const issues = await prisma.campaignIssue.findMany({
+        where: accountId ? { accountId } : undefined,
+        orderBy: { detectedAt: "desc" },
         take: 500,
     });
 
-    const accountIds = Array.from(new Set(issues.map((i) => i.account_id)));
+    const accountIds = Array.from(new Set(issues.map((i) => i.accountId)));
     const accounts = accountIds.length
-        ? await prisma.accounts.findMany({
+        ? await prisma.account.findMany({
               where: { id: { in: accountIds } },
               select: { id: true, name: true },
           })
@@ -87,41 +87,41 @@ export async function listIssues(accountId?: bigint): Promise<IssueRow[]> {
 
     return issues.map((i) => ({
         id: i.id.toString(),
-        account_id: i.account_id.toString(),
-        account_name: nameById.get(i.account_id.toString()) ?? i.account_id.toString(),
-        campaign_id: i.campaign_id.toString(),
-        campaign_name: i.campaign_name,
+        accountId: i.accountId.toString(),
+        accountName: nameById.get(i.accountId.toString()) ?? i.accountId.toString(),
+        campaignId: i.campaignId.toString(),
+        campaignName: i.campaignName,
         trigger: i.trigger,
-        last_7_value: Number(i.last_7_value),
-        prev_7_value: Number(i.prev_7_value),
-        detected_at: i.detected_at,
+        last7Value: Number(i.last7Value),
+        prev7Value: Number(i.prev7Value),
+        detectedAt: i.detectedAt,
     }));
 }
 
 export async function listAccounts() {
-    const accounts = await prisma.accounts.findMany({
+    const accounts = await prisma.account.findMany({
         orderBy: { name: "asc" },
     });
     const checks = await latestChecksByAccount();
-    const checkById = new Map(checks.map((c) => [c.account_id.toString(), c]));
+    const checkById = new Map(checks.map((c) => [c.accountId.toString(), c]));
     return accounts.map((a) => ({
         id: a.id.toString(),
         name: a.name,
         status: checkById.get(a.id.toString())?.status ?? null,
-        checkedAt: checkById.get(a.id.toString())?.checked_at ?? null,
+        checkedAt: checkById.get(a.id.toString())?.checkedAt ?? null,
     }));
 }
 
 export async function getAccountDetails(accountId: bigint) {
     const [account, lastCheck, lastLog, issues] = await Promise.all([
-        prisma.accounts.findUnique({ where: { id: accountId } }),
-        prisma.account_checks.findFirst({
-            where: { account_id: accountId },
-            orderBy: { checked_at: "desc" },
+        prisma.account.findUnique({ where: { id: accountId } }),
+        prisma.accountCheck.findFirst({
+            where: { accountId },
+            orderBy: { checkedAt: "desc" },
         }),
-        prisma.account_logs.findFirst({
-            where: { account_id: accountId },
-            orderBy: { checked_at: "desc" },
+        prisma.accountLog.findFirst({
+            where: { accountId },
+            orderBy: { checkedAt: "desc" },
         }),
         listIssues(accountId),
     ]);
@@ -131,9 +131,9 @@ export async function getAccountDetails(accountId: bigint) {
         id: account.id.toString(),
         name: account.name,
         status: lastCheck?.status ?? null,
-        conversionsLast7: lastCheck?.conversions_last_7 ?? null,
-        checkedAt: lastCheck?.checked_at ?? null,
-        lastLogAt: lastLog?.checked_at ?? null,
+        conversionsLast7: lastCheck?.conversionsLast7 ?? null,
+        checkedAt: lastCheck?.checkedAt ?? null,
+        lastLogAt: lastLog?.checkedAt ?? null,
         issues,
     };
 }

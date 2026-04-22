@@ -7,72 +7,77 @@ datasource db {
     url      = env("DATABASE_URL")
 }
 
-/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
-model account_checks {
-    id                 BigInt   @id @default(autoincrement())
-    account_id         BigInt
-    status             String
-    conversions_last_7 Int
-    checked_at         DateTime @default(now()) @db.Timestamptz(6)
+model AccountCheck {
+    id               BigInt   @id @default(autoincrement())
+    accountId        BigInt   @map("account_id")
+    status           String
+    conversionsLast7 Int      @map("conversions_last_7")
+    checkedAt        DateTime @default(now()) @map("checked_at") @db.Timestamptz(6)
 
-    @@index([account_id, checked_at(sort: Desc)], map: "account_checks_account_idx")
+    @@index([accountId, checkedAt(sort: Desc)], map: "account_checks_account_idx")
+    @@map("account_checks")
 }
 
-model account_logs {
-    id         BigInt   @id @default(autoincrement())
-    account_id BigInt
-    type       String   @default("check_completed")
-    checked_at DateTime @default(now()) @db.Timestamptz(6)
+model AccountLog {
+    id        BigInt   @id @default(autoincrement())
+    accountId BigInt   @map("account_id")
+    type      String   @default("check_completed")
+    checkedAt DateTime @default(now()) @map("checked_at") @db.Timestamptz(6)
 
-    @@index([account_id, checked_at(sort: Desc)], map: "account_logs_account_idx")
+    @@index([accountId, checkedAt(sort: Desc)], map: "account_logs_account_idx")
+    @@map("account_logs")
 }
 
-model accounts {
-    id         BigInt      @id
-    name       String
-    tenant_id  Int
-    created_at DateTime    @default(now()) @db.Timestamptz(6)
-    campaigns  campaigns[]
+model Account {
+    id        BigInt     @id
+    name      String
+    tenantId  Int        @map("tenant_id")
+    createdAt DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+    campaigns Campaign[]
+
+    @@map("accounts")
 }
 
-model campaign_issues {
-    id            BigInt   @id @default(autoincrement())
-    account_id    BigInt
-    campaign_id   BigInt
-    campaign_name String
-    trigger       String
-    last_7_value  Decimal  @db.Decimal(14, 4)
-    prev_7_value  Decimal  @db.Decimal(14, 4)
-    detected_at   DateTime @default(now()) @db.Timestamptz(6)
-    detected_date DateTime @default(dbgenerated("CURRENT_DATE")) @db.Date
+model CampaignIssue {
+    id           BigInt   @id @default(autoincrement())
+    accountId    BigInt   @map("account_id")
+    campaignId   BigInt   @map("campaign_id")
+    campaignName String   @map("campaign_name")
+    trigger      String
+    last7Value   Decimal  @map("last_7_value") @db.Decimal(14, 4)
+    prev7Value   Decimal  @map("prev_7_value") @db.Decimal(14, 4)
+    detectedAt   DateTime @default(now()) @map("detected_at") @db.Timestamptz(6)
+    detectedDate DateTime @default(dbgenerated("CURRENT_DATE")) @map("detected_date") @db.Date
 
-    @@unique([account_id, campaign_id, trigger, detected_date], map: "campaign_issues_dedup_idx")
-    @@index([detected_at(sort: Desc)])
+    @@unique([accountId, campaignId, trigger, detectedDate], map: "campaign_issues_dedup_idx")
+    @@index([detectedAt(sort: Desc)])
+    @@map("campaign_issues")
 }
 
-model campaigns {
-    id         BigInt   @id
-    account_id BigInt
-    name       String
-    created_at DateTime @default(now()) @db.Timestamptz(6)
-    accounts   accounts @relation(fields: [account_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+model Campaign {
+    id        BigInt   @id
+    accountId BigInt   @map("account_id")
+    name      String
+    createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+    account   Account  @relation(fields: [accountId], references: [id], onDelete: Cascade, onUpdate: NoAction)
 
-    @@index([account_id])
+    @@index([accountId])
+    @@map("campaigns")
 }
 
-/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
-model daily_stats {
+model DailyStat {
     id          BigInt   @id @default(autoincrement())
-    stat_date   DateTime @db.Date
-    object_type String
-    object_id   BigInt
-    account_id  BigInt
+    statDate    DateTime @map("stat_date") @db.Date
+    objectType  String   @map("object_type")
+    objectId    BigInt   @map("object_id")
+    accountId   BigInt   @map("account_id")
     cost        Decimal  @default(0) @db.Decimal(14, 4)
     impressions Int      @default(0)
     clicks      Int      @default(0)
     conversions Int      @default(0)
 
-    @@unique([stat_date, object_type, object_id])
-    @@index([account_id, stat_date], map: "daily_stats_account_date_idx")
-    @@index([object_type, object_id, stat_date], map: "daily_stats_lookup_idx")
+    @@unique([statDate, objectType, objectId])
+    @@index([accountId, statDate], map: "daily_stats_account_date_idx")
+    @@index([objectType, objectId, statDate], map: "daily_stats_lookup_idx")
+    @@map("daily_stats")
 }
