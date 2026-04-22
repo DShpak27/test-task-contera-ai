@@ -18,7 +18,6 @@ export function RunCheckButton() {
                 setMessage(data.error ?? `Error: ${res.status}`);
             } else {
                 setMessage("Check triggered. Refreshing…");
-                // невелика затримка щоб n8n встиг записати
                 setTimeout(() => {
                     router.refresh();
                     setMessage(null);
