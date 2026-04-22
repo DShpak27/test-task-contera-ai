@@ -1,0 +1,78 @@
+generator client {
+    provider = "prisma-client-js"
+}
+
+datasource db {
+    provider = "postgresql"
+    url      = env("DATABASE_URL")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model account_checks {
+    id                 BigInt   @id @default(autoincrement())
+    account_id         BigInt
+    status             String
+    conversions_last_7 Int
+    checked_at         DateTime @default(now()) @db.Timestamptz(6)
+
+    @@index([account_id, checked_at(sort: Desc)], map: "account_checks_account_idx")
+}
+
+model account_logs {
+    id         BigInt   @id @default(autoincrement())
+    account_id BigInt
+    type       String   @default("check_completed")
+    checked_at DateTime @default(now()) @db.Timestamptz(6)
+
+    @@index([account_id, checked_at(sort: Desc)], map: "account_logs_account_idx")
+}
+
+model accounts {
+    id         BigInt      @id
+    name       String
+    tenant_id  Int
+    created_at DateTime    @default(now()) @db.Timestamptz(6)
+    campaigns  campaigns[]
+}
+
+model campaign_issues {
+    id            BigInt   @id @default(autoincrement())
+    account_id    BigInt
+    campaign_id   BigInt
+    campaign_name String
+    trigger       String
+    last_7_value  Decimal  @db.Decimal(14, 4)
+    prev_7_value  Decimal  @db.Decimal(14, 4)
+    detected_at   DateTime @default(now()) @db.Timestamptz(6)
+    detected_date DateTime @default(dbgenerated("CURRENT_DATE")) @db.Date
+
+    @@unique([account_id, campaign_id, trigger, detected_date], map: "campaign_issues_dedup_idx")
+    @@index([detected_at(sort: Desc)])
+}
+
+model campaigns {
+    id         BigInt   @id
+    account_id BigInt
+    name       String
+    created_at DateTime @default(now()) @db.Timestamptz(6)
+    accounts   accounts @relation(fields: [account_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+    @@index([account_id])
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model daily_stats {
+    id          BigInt   @id @default(autoincrement())
+    stat_date   DateTime @db.Date
+    object_type String
+    object_id   BigInt
+    account_id  BigInt
+    cost        Decimal  @default(0) @db.Decimal(14, 4)
+    impressions Int      @default(0)
+    clicks      Int      @default(0)
+    conversions Int      @default(0)
+
+    @@unique([stat_date, object_type, object_id])
+    @@index([account_id, stat_date], map: "daily_stats_account_date_idx")
+    @@index([object_type, object_id, stat_date], map: "daily_stats_lookup_idx")
+}
