@@ -1,60 +1,114 @@
 # DailyCheck — Google Ads (test task)
 
-Стек: **PostgreSQL → n8n → Next.js**.
+Stack: **PostgreSQL → n8n → Next.js**.
 
-n8n workflow раз на день (а також за кнопкою у UI) рахує метрики з таблиці
-`daily_stats` за останні 7 днів проти попередніх 7 днів і фіксує знайдені
-проблеми у БД. Next.js UI відображає Dashboard / Issues / Account.
+An n8n workflow runs once a day (and on demand from the UI) to compare the last
+7 days of `daily_stats` with the previous 7 days, and stores the detected
+problems in the database. The Next.js UI shows a Dashboard, an Issues list and
+per-Account details.
 
 ```
-┌──────────────┐   ┌─────────────┐   ┌──────────────┐
-│   Postgres   │◄──┤  n8n        │   │   Next.js    │
-│ contera-test │   │  workflow   │◄──┤  Run check   │
-│              │──►│  (3 triggers)│   │  Dashboard   │
-└──────────────┘   └─────────────┘   └──────────────┘
-        ▲                                   │
-        └─────────── Prisma ────────────────┘
+┌──────────────┐   ┌──────────────┐   ┌──────────────┐
+│  PostgreSQL  │◄──┤     n8n      │   │   Next.js    │
+│  contera_*   │   │   workflow   │◄──┤  Run check   │
+│              │──►│ (3 triggers) │   │  Dashboard   │
+└──────────────┘   └──────────────┘   └──────────────┘
+        ▲                                    │
+        └─────────── Prisma ─────────────────┘
 ```
 
-## 1. База даних
+## Repository layout
 
-PostgreSQL 18 (локально, `postgresql://dshpak:Qweszxc33+@localhost:5432/contera-test`).
+```
+data/
+  test_db.csv        # input CSV used to seed the database
+n8n/
+  DailyCheck — Google Ads.json  # exported workflow
+web/                 # Next.js 16 app (App Router, Tailwind, Prisma)
+  app/
+    page.tsx                    # Dashboard
+    issues/page.tsx
+    accounts/page.tsx
+    accounts/[id]/page.tsx
+    api/run-check/route.ts      # POST → n8n webhook
+  lib/                          # prisma client + queries
+  prisma/
+    schema.prisma               # source of truth for the DB schema
+    seed.sql                    # \copy CSV → normalized tables
+  .env.example                  # template for local env vars
+.env.example                    # root-level template (same vars)
+```
 
-Схема описана у [web/prisma/schema.prisma](web/prisma/schema.prisma) — Prisma
-створює всі таблиці, індекси та UNIQUE-обмеження сама.
+## Prerequisites
+
+- **Node.js** ≥ 20 and **npm** ≥ 10
+- **PostgreSQL** ≥ 14 reachable locally (port `5432` by default)
+- **psql** CLI (used by `npm run db:seed`)
+- **n8n** ≥ 1.50 reachable on `http://localhost:5678` (self-hosted, Docker or
+  `npx n8n`)
+
+## 1. Configure environment variables
+
+The project never hard-codes credentials — everything is read from `.env`.
+
+1. Create a database and a role with privileges on it, e.g. in `psql`:
+    ```sql
+    CREATE DATABASE contera_test;
+    CREATE USER contera WITH PASSWORD 'change-me';
+    GRANT ALL PRIVILEGES ON DATABASE contera_test TO contera;
+    ```
+2. Copy the env template and fill in your real values:
+    ```bash
+    cp web/.env.example web/.env
+    # edit web/.env: set DATABASE_URL and N8N_WEBHOOK_URL
+    ```
+
+The Next.js app loads `web/.env` automatically. For shell commands run from the
+repository root (`npm run db:seed`, manual `psql …`) export the variable in
+your shell or copy `.env.example` to a root `.env` and `source` it.
+
+## 2. Database
+
+Schema is defined in [web/prisma/schema.prisma](web/prisma/schema.prisma).
+Prisma creates all tables, indexes and UNIQUE constraints automatically.
 
 ```bash
-export DATABASE_URL="postgresql://dshpak:Qweszxc33+@localhost:5432/contera-test"
 cd web
+npm install
+npx prisma generate
 
-# 1) Створити схему з Prisma (6 таблиць + індекси)
+# 1) Create schema (6 tables + indexes)
 npm run db:push
 
-# 2) Імпортувати CSV у нормалізовані таблиці
+# 2) Seed normalized tables from data/test_db.csv
+#    (must be run from the web/ directory; seed.sql uses ../data/test_db.csv)
 npm run db:seed
 ```
 
-Після імпорту:
+After seeding you should see:
 
-| таблиця       | рядків |
-| ------------- | ------ |
-| `accounts`    | 2      |
-| `campaigns`   | 5      |
-| `daily_stats` | 161    |
+| table         | rows |
+| ------------- | ---- |
+| `accounts`    | 2    |
+| `campaigns`   | 5    |
+| `daily_stats` | 161  |
 
-Структура таблиць — у [web/prisma/schema.prisma](web/prisma/schema.prisma):
+Tables overview:
 
-- `accounts`, `campaigns` — довідники.
-- `daily_stats` — щоденна статистика (UNIQUE на `stat_date + object_type + object_id`).
-- `campaign_issues` — знайдені проблеми. UNIQUE `(account_id, campaign_id, trigger, detected_date)` для дедуплікації при повторних запусках.
-- `account_checks` — `passed`/`failed` per account.
-- `account_logs` — лог `check_completed`.
+- `accounts`, `campaigns` — dimensions.
+- `daily_stats` — daily metrics (UNIQUE on `stat_date + object_type + object_id`).
+- `campaign_issues` — detected problems. UNIQUE
+  `(account_id, campaign_id, trigger, detected_date)` for deduplication on
+  repeated workflow runs.
+- `account_checks` — `passed` / `failed` per account per run.
+- `account_logs` — `check_completed` audit trail.
 
-## 2. n8n workflow
+## 3. n8n workflow
 
-Self-hosted n8n локально на `http://localhost:5678`.
+The exported workflow lives in
+[n8n/DailyCheck — Google Ads.json](n8n/DailyCheck%20—%20Google%20Ads.json).
 
-Workflow складається з 3 тригерів і двох гілок:
+Layout:
 
 ```
 [Manual]    ┐
@@ -63,117 +117,99 @@ Workflow складається з 3 тригерів і двох гілок:
             └─► [Fetch Account Aggregates] ─► [Insert Account Check] ─► [Insert Account Log]
 ```
 
-- **Manual Trigger** — запуск з UI n8n.
-- **Schedule Trigger** — щодня о 08:00.
-- **Webhook Trigger** — `POST /webhook/dailycheck-run` (викликається з Next.js).
-- **Fetch Campaign Aggregates** — одним SQL із CTE рахує `cost / impressions / clicks / conversions` за `last_7` (`as_of - 6 ... as_of`) та `prev_7` (`as_of - 13 ... as_of - 7`), де `as_of = MAX(stat_date)` із БД.
-- **Detect Issues** (Code node) — для кожної кампанії перевіряє 5 тригерів:
-    - `ctr_decreased` (skip якщо impressions=0)
+- **Manual Trigger** — run from the n8n UI.
+- **Schedule Trigger** — every day at 08:00.
+- **Webhook Trigger** — `POST /webhook/dailycheck-run` (called from the
+  Next.js Run check button).
+- **Fetch Campaign Aggregates** — single SQL with a CTE that computes
+  `cost / impressions / clicks / conversions` over `last_7`
+  (`as_of - 6 … as_of`) and `prev_7` (`as_of - 13 … as_of - 7`), where
+  `as_of = MAX(stat_date)` from the database.
+- **Detect Issues** (Code node) — for each campaign evaluates 5 triggers:
+    - `ctr_decreased` (skipped when impressions = 0)
     - `impressions_decreased`
-    - `avg_cpc_increased` (skip якщо clicks=0)
+    - `avg_cpc_increased` (skipped when clicks = 0)
     - `conversions_decreased`
-    - `cost_per_conv_increased` (skip якщо conversions=0)
-    - Якщо `prev_rows = 0` (нема попереднього вікна) — кампанія пропускається.
-- **Upsert Issue** — `INSERT ... ON CONFLICT DO UPDATE` (одна issue на (acc, camp, trigger) на день).
-- **Fetch Account Aggregates** — `SUM(conversions)` по акаунту за `last_7`.
-- **Insert Account Check** — `passed` якщо `>= 1`, інакше `failed`.
-- **Insert Account Log** — рядок `check_completed`.
+    - `cost_per_conv_increased` (skipped when conversions = 0)
+    - If `prev_rows = 0` (no previous window) the campaign is skipped entirely.
+- **Upsert Issue** — `INSERT … ON CONFLICT DO UPDATE` (one issue per
+  `(account, campaign, trigger)` per day).
+- **Fetch Account Aggregates** — `SUM(conversions)` per account over `last_7`.
+- **Insert Account Check** — `passed` if `>= 1`, otherwise `failed`.
+- **Insert Account Log** — `check_completed` audit row.
 
-### Імпорт workflow та налаштування
+### Import & configure
 
-1. **Workflow вже створений** через MCP (id `VbP3VBni1Crs7Kpf`,
-   <http://localhost:5678/workflow/VbP3VBni1Crs7Kpf>).
-   Якщо потрібно перенести на іншу інстанцію — у n8n UI `Settings → Download` або
-   використовуйте файл [n8n/workflow.json](n8n/workflow.json) (експортується з UI
-   після створення).
+1. **Import the workflow**
+    - n8n UI → `Workflows → Import from File` →
+      pick `n8n/DailyCheck — Google Ads.json`.
 
-2. **Створити Postgres credential** з ім'ям `Contera Postgres`:
+2. **Create a Postgres credential** named `Postgres account` (the name
+   referenced by the workflow nodes):
     - n8n UI → `Credentials → New → Postgres`
-    - Host: `localhost` (або `host.docker.internal` якщо n8n у Docker)
-    - Database: `contera-test`
-    - User: `dshpak`, Password: `Qweszxc33+`, Port: `5432`, SSL: `disable`
+    - Host: `localhost` (or `host.docker.internal` if n8n runs in Docker)
+    - Database: value of the database in your `DATABASE_URL`
+    - User / Password / Port: as in your `DATABASE_URL`
+    - SSL: `disable` (for local Postgres)
 
-3. **Прив'язати credential** до всіх Postgres-нод у workflow.
+3. **Bind the credential** to every Postgres node in the workflow (n8n will
+   prompt for it when nodes are unlinked after import).
 
-4. **Активувати workflow** (toggle справа зверху) — це увімкне Schedule та Webhook
-   тригери.
+4. **Activate the workflow** (toggle in the top-right) — this enables the
+   Schedule and Webhook triggers.
 
-### Запуск вручну
+### Trigger manually
 
-- з n8n UI: відкрити workflow → `Execute workflow`.
-- з Next.js UI: кнопка `Run check` на Dashboard.
-- через curl:
+- From the n8n UI: open the workflow → `Execute workflow`.
+- From the Next.js UI: `Run check` button on the Dashboard.
+- Via curl (replace the URL with whatever you set in `N8N_WEBHOOK_URL`):
     ```bash
-    curl -X POST http://localhost:5678/webhook/dailycheck-run \
-         -H 'content-type: application/json' -d '{"source":"curl"}'
+    curl -X POST "$N8N_WEBHOOK_URL" \
+         -H 'content-type: application/json' \
+         -d '{"source":"curl"}'
     ```
 
-## 3. Next.js UI
+## 4. Next.js UI
 
 ```bash
 cd web
-npm install
-npx prisma generate
-npm run dev      # http://localhost:3000
+npm install            # if you skipped step 2
+npx prisma generate    # ditto
+npm run dev            # http://localhost:3000
 ```
 
-Переменні середовища (файл `web/.env`):
+Pages:
 
-```env
-DATABASE_URL="postgresql://dshpak:Qweszxc33+@localhost:5432/contera-test"
-N8N_WEBHOOK_URL="http://localhost:5678/webhook/dailycheck-run"
-```
+- `/` — Dashboard (5 cards + `Run check` button).
+- `/issues` — table of all issues, sorted by `detected_at DESC`, with empty
+  state.
+- `/accounts` — list of accounts with their latest status.
+- `/accounts/[id]` — account details: status, conversions, its issues, last
+  log entry.
 
-Сторінки:
+All pages use `export const dynamic = 'force-dynamic'`, so fresh data from
+n8n shows up without restarting the server.
 
-- `/` — Dashboard (5 карток + кнопка `Run check`).
-- `/issues` — таблиця всіх issues, sort `detected_at DESC`, empty state.
-- `/accounts` — список акаунтів з останнім статусом.
-- `/accounts/[id]` — деталі акаунта: статус, conversions, його issues, останній лог.
-
-Усі сторінки помічені `export const dynamic = 'force-dynamic'`, тому нові дані з n8n
-з'являються без перезапуску сервера.
-
-## 4. Демо (sanity check)
+## 5. End-to-end smoke test
 
 ```bash
-# як виглядає вікно порівняння
+# Comparison window
 psql "$DATABASE_URL" -c "SELECT MAX(stat_date) AS as_of FROM daily_stats;"
 # 2026-02-23  → last_7 = 2026-02-17..23, prev_7 = 2026-02-10..16
 
-# після одного запуску workflow:
+# After one workflow run:
 psql "$DATABASE_URL" -c "SELECT COUNT(*) FROM campaign_issues;"
 psql "$DATABASE_URL" -c "SELECT account_id, status, conversions_last_7 FROM account_checks ORDER BY checked_at DESC LIMIT 2;"
 psql "$DATABASE_URL" -c "SELECT COUNT(*) FROM account_logs;"
 ```
 
-## Структура репо
+## Design decisions
 
-```
-data/
-  test_db.csv        # вхідні дані
-n8n/
-  workflow.json      # експорт workflow з n8n UI
-web/                 # Next.js 16 (App Router, Tailwind, Prisma)
-  app/
-    page.tsx         # Dashboard
-    issues/page.tsx
-    accounts/page.tsx
-    accounts/[id]/page.tsx
-    api/run-check/route.ts
-  lib/prisma.ts
-  lib/queries.ts
-  components/RunCheckButton.tsx
-  prisma/
-    schema.prisma    # джерело істини для схеми БД
-    seed.sql         # \copy CSV → нормалізовані таблиці
-docs/screenshots/    # скріншоти демо
-```
-
-## Рішення (зафіксовано)
-
-- **as_of date** = `MAX(stat_date)` із БД (CSV ≤ 2026-02-23, реальна дата інша).
-- **Issues dedup**: UNIQUE `(acc_id, camp_id, trigger, detected_date)` + UPSERT.
-- **Manual trigger з UI**: Next.js → POST на n8n Webhook node.
-- **Поріг тригерів**: будь-яке погіршення (`last < prev` або `last > prev` для CPC/CPConv).
-- **ORM**: Prisma + `force-dynamic` сторінки.
+- **as_of date** = `MAX(stat_date)` from the DB (the CSV is capped at
+  2026-02-23, the real calendar date is irrelevant).
+- **Issue dedup**: UNIQUE
+  `(account_id, campaign_id, trigger, detected_date)` + UPSERT.
+- **Manual trigger from the UI**: Next.js → `POST` to the n8n Webhook node.
+- **Trigger threshold**: any regression (`last < prev`, or `last > prev` for
+  CPC / cost-per-conversion).
+- **ORM**: Prisma + `force-dynamic` pages.
