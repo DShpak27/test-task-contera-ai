@@ -24,7 +24,7 @@ CREATE TEMP TABLE _staging_csv (
     meta_value            TEXT
 );
 
-\copy _staging_csv FROM 'data/test_db.csv' WITH (FORMAT csv, HEADER true, NULL 'NULL')
+\copy _staging_csv FROM '../data/test_db.csv' WITH (FORMAT csv, HEADER true, NULL 'NULL')
 
 -- Accounts
 INSERT INTO accounts (id, name, tenant_id)

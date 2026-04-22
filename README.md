@@ -20,14 +20,18 @@ n8n workflow раз на день (а також за кнопкою у UI) ра
 
 PostgreSQL 18 (локально, `postgresql://dshpak:Qweszxc33+@localhost:5432/contera-test`).
 
+Схема описана у [web/prisma/schema.prisma](web/prisma/schema.prisma) — Prisma
+створює всі таблиці, індекси та UNIQUE-обмеження сама.
+
 ```bash
 export DATABASE_URL="postgresql://dshpak:Qweszxc33+@localhost:5432/contera-test"
+cd web
 
-# 1) Створити схему (5 таблиць + індекси)
-psql "$DATABASE_URL" -f db/schema.sql
+# 1) Створити схему з Prisma (6 таблиць + індекси)
+npm run db:push
 
 # 2) Імпортувати CSV у нормалізовані таблиці
-psql "$DATABASE_URL" -f db/seed.sql
+npm run db:seed
 ```
 
 Після імпорту:
@@ -38,7 +42,7 @@ psql "$DATABASE_URL" -f db/seed.sql
 | `campaigns`   | 5      |
 | `daily_stats` | 161    |
 
-Структура таблиць — у [db/schema.sql](db/schema.sql):
+Структура таблиць — у [web/prisma/schema.prisma](web/prisma/schema.prisma):
 
 - `accounts`, `campaigns` — довідники.
 - `daily_stats` — щоденна статистика (UNIQUE на `stat_date + object_type + object_id`).
@@ -146,9 +150,6 @@ psql "$DATABASE_URL" -c "SELECT COUNT(*) FROM account_logs;"
 ## Структура репо
 
 ```
-db/
-  schema.sql         # CREATE TABLE + indexes
-  seed.sql           # \copy CSV → нормалізовані таблиці
 data/
   test_db.csv        # вхідні дані
 n8n/
@@ -163,7 +164,9 @@ web/                 # Next.js 16 (App Router, Tailwind, Prisma)
   lib/prisma.ts
   lib/queries.ts
   components/RunCheckButton.tsx
-  prisma/schema.prisma
+  prisma/
+    schema.prisma    # джерело істини для схеми БД
+    seed.sql         # \copy CSV → нормалізовані таблиці
 docs/screenshots/    # скріншоти демо
 ```
 

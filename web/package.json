@@ -5,7 +5,9 @@
     "scripts": {
         "dev": "next dev",
         "build": "next build",
-        "start": "next start"
+        "start": "next start",
+        "db:push": "prisma db push",
+        "db:seed": "psql \"$DATABASE_URL\" -f prisma/seed.sql"
     },
     "dependencies": {
         "@prisma/adapter-pg": "^7.7.0",
