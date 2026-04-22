@@ -7,7 +7,7 @@
         "build": "next build",
         "start": "next start",
         "db:push": "prisma db push",
-        "db:seed": "psql \"$DATABASE_URL\" -f prisma/seed.sql"
+        "db:seed": "bash -c 'set -a; . ./.env; set +a; psql \"$DATABASE_URL\" -f prisma/seed.sql'"
     },
     "dependencies": {
         "@prisma/adapter-pg": "^7.7.0",
