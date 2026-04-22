@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
+import { NavLink } from "@/components/NavLink";
 
 const geistSans = Geist({
     variable: "--font-geist-sans",
@@ -34,21 +35,11 @@ export default function RootLayout({
                         <Link href="/" className="font-semibold text-lg">
                             DailyCheck
                         </Link>
-                        <Link href="/" className="text-sm text-neutral-600 hover:text-neutral-900">
+                        <NavLink href="/" exact>
                             Dashboard
-                        </Link>
-                        <Link
-                            href="/issues"
-                            className="text-sm text-neutral-600 hover:text-neutral-900"
-                        >
-                            Issues
-                        </Link>
-                        <Link
-                            href="/accounts"
-                            className="text-sm text-neutral-600 hover:text-neutral-900"
-                        >
-                            Accounts
-                        </Link>
+                        </NavLink>
+                        <NavLink href="/issues">Issues</NavLink>
+                        <NavLink href="/accounts">Accounts</NavLink>
                     </nav>
                 </header>
                 <main className="flex-1 max-w-6xl w-full mx-auto px-6 py-8">{children}</main>
