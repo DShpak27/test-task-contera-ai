@@ -20,7 +20,7 @@
 next-env.d.ts
 
 # generated code
-/web/app/generated/prisma/
+/web/generated/prisma/
 
 # env files
 .env
