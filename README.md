@@ -23,7 +23,7 @@ per-Account details.
 data/
   test_db.csv        # input CSV used to seed the database
 n8n/
-  DailyCheck — Google Ads.json  # exported workflow
+  daily-check.workflow.json     # exported workflow
 web/                 # Next.js 16 app (App Router, Tailwind, Prisma)
   app/
     page.tsx                    # Dashboard
@@ -105,7 +105,7 @@ Tables overview:
 ## 3. n8n workflow
 
 The exported workflow lives in
-[n8n/DailyCheck — Google Ads.json](n8n/DailyCheck%20—%20Google%20Ads.json).
+[n8n/daily-check.workflow.json](n8n/daily-check.workflow.json).
 
 Layout:
 
@@ -141,7 +141,7 @@ Layout:
 
 1. **Import the workflow**
     - n8n UI → `Workflows → Import from File` →
-      pick `n8n/DailyCheck — Google Ads.json`.
+      pick `n8n/daily-check.workflow.json`.
 
 2. **Create a Postgres credential** named `Postgres account` (the name
    referenced by the workflow nodes):
