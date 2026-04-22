@@ -36,7 +36,6 @@ web/                 # Next.js 16 app (App Router, Tailwind, Prisma)
     schema.prisma               # source of truth for the DB schema
     seed.sql                    # \copy CSV → normalized tables
   .env.example                  # template for local env vars
-.env.example                    # root-level template (same vars)
 ```
 
 ## Prerequisites
@@ -63,9 +62,9 @@ The project never hard-codes credentials — everything is read from `.env`.
     # edit web/.env: set DATABASE_URL and N8N_WEBHOOK_URL
     ```
 
-The Next.js app loads `web/.env` automatically. For shell commands run from the
-repository root (`npm run db:seed`, manual `psql …`) export the variable in
-your shell or copy `.env.example` to a root `.env` and `source` it.
+The Next.js app loads `web/.env` automatically. The `npm run db:seed` script
+also sources `web/.env` internally, so all commands should be run from the
+`web/` directory.
 
 ## 2. Database
 
