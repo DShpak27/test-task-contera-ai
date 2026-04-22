@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { LocalDateTime } from "@/components/LocalDateTime";
 import { getAccountDetails } from "@/lib/queries";
 
 export const dynamic = "force-dynamic";
@@ -11,14 +12,6 @@ const TRIGGER_LABEL: Record<string, string> = {
     conversions_decreased: "Conversions decreased",
     cost_per_conv_increased: "Cost per conversion increased",
 };
-
-function fmtDate(d: Date | null): string {
-    if (!d) return "—";
-    return new Intl.DateTimeFormat("en-GB", {
-        dateStyle: "medium",
-        timeStyle: "short",
-    }).format(d);
-}
 
 function fmt(n: number): string {
     return Number.isInteger(n) ? String(n) : n.toFixed(4);
@@ -72,11 +65,15 @@ export default async function AccountPage({ params }: { params: Promise<{ id: st
                     <div className="text-xs uppercase tracking-wide text-neutral-500">
                         Checked at
                     </div>
-                    <div className="mt-2 text-base">{fmtDate(account.checkedAt)}</div>
+                    <div className="mt-2 text-base">
+                        <LocalDateTime date={account.checkedAt} />
+                    </div>
                 </div>
                 <div className="rounded-lg border border-neutral-200 bg-white p-5">
                     <div className="text-xs uppercase tracking-wide text-neutral-500">Last log</div>
-                    <div className="mt-2 text-base">{fmtDate(account.lastLogAt)}</div>
+                    <div className="mt-2 text-base">
+                        <LocalDateTime date={account.lastLogAt} />
+                    </div>
                 </div>
             </div>
 
@@ -116,7 +113,7 @@ export default async function AccountPage({ params }: { params: Promise<{ id: st
                                             {fmt(i.prev7Value)}
                                         </td>
                                         <td className="px-4 py-3 text-neutral-500">
-                                            {fmtDate(i.detectedAt)}
+                                            <LocalDateTime date={i.detectedAt} />
                                         </td>
                                     </tr>
                                 ))}

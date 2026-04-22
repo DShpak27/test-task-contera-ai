@@ -68,10 +68,7 @@ export default async function IssuesPage() {
                                     {fmt(i.prev7Value)}
                                 </td>
                                 <td className="px-4 py-3 text-neutral-500">
-                                    {new Intl.DateTimeFormat("en-GB", {
-                                        dateStyle: "medium",
-                                        timeStyle: "short",
-                                    }).format(i.detectedAt)}
+                                    <LocalDateTime date={i.detectedAt} />
                                 </td>
                             </tr>
                         ))}

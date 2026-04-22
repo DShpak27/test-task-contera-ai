@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { LocalDateTime } from "@/components/LocalDateTime";
 import { listAccounts } from "@/lib/queries";
 
 export const dynamic = "force-dynamic";
@@ -48,12 +49,7 @@ export default async function AccountsPage() {
                                     <StatusBadge status={a.status} />
                                 </td>
                                 <td className="px-4 py-3 text-neutral-500">
-                                    {a.checkedAt
-                                        ? new Intl.DateTimeFormat("en-GB", {
-                                              dateStyle: "medium",
-                                              timeStyle: "short",
-                                          }).format(a.checkedAt)
-                                        : "—"}
+                                    <LocalDateTime date={a.checkedAt} />
                                 </td>
                             </tr>
                         ))}

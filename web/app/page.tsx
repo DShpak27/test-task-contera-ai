@@ -1,16 +1,9 @@
 import Link from "next/link";
 import { RunCheckButton } from "@/components/RunCheckButton";
+import { LocalDateTime } from "@/components/LocalDateTime";
 import { getDashboardStats } from "@/lib/queries";
 
 export const dynamic = "force-dynamic";
-
-function formatDate(d: Date | null): string {
-    if (!d) return "—";
-    return new Intl.DateTimeFormat("en-GB", {
-        dateStyle: "medium",
-        timeStyle: "short",
-    }).format(d);
-}
 
 function StatCard({
     label,
@@ -18,7 +11,7 @@ function StatCard({
     tone,
 }: {
     label: string;
-    value: string | number;
+    value: React.ReactNode;
     tone?: "default" | "good" | "bad";
 }) {
     const toneCls =
@@ -45,7 +38,7 @@ export default async function DashboardPage() {
                 <StatCard label="Passed" value={stats.passed} tone="good" />
                 <StatCard label="Failed" value={stats.failed} tone="bad" />
                 <StatCard label="Issues" value={stats.issues} />
-                <StatCard label="Last check" value={formatDate(stats.lastCheckedAt)} />
+                <StatCard label="Last check" value={<LocalDateTime date={stats.lastCheckedAt} />} />
             </div>
 
             <div className="flex gap-4 text-sm">
